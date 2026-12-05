@@ -1,0 +1,107 @@
+name: SENTINEL CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  governance-and-tests:
+    name: Dataset Guard, Import Audit & Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Strict Dataset Guard
+        run: |
+          if [ -n "$(git ls-files data/)" ]; then
+            echo "ERROR: Files under data/ must never be tracked in Git:"
+            git ls-files data/
+            exit 1
+          fi
+          BAD_FILES=$(git ls-files | grep -E '\.(csv|parquet|pt|pth|onnx|joblib|pkl)$' || true)
+          if [ -n "$BAD_FILES" ]; then
+            echo "ERROR: Prohibited data or binary model artifacts tracked in Git:"
+            echo "$BAD_FILES"
+            exit 1
+          fi
+          echo "Dataset guard passed: no raw data or model binary files tracked."
+
+      - name: Set up Python 3.13 (matches .venv)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Dependency Import Audit
+        run: |
+          python - <<'PY'
+          import ast
+          import pathlib
+          import sys
+
+          PKG_TO_IMPORT = {
+              "scikit-learn": "sklearn",
+              "pyyaml": "yaml",
+              "pillow": "PIL",
+              "beautifulsoup4": "bs4",
+          }
+          allowed = set(sys.stdlib_module_names) | {"src", "tests"}
+          req_file = pathlib.Path("requirements.txt")
+          for raw_line in req_file.read_text(encoding="utf-8").splitlines():
+              line = raw_line.split("#", 1)[0].strip()
+              if not line:
+                  continue
+              pkg = line.split("==")[0].split(">=")[0].split("<=")[0].split("[")[0].strip().lower()
+              allowed.add(PKG_TO_IMPORT.get(pkg, pkg.replace("-", "_")))
+
+          violations = []
+          for folder in ("src", "tests"):
+              root = pathlib.Path(folder)
+              if not root.exists():
+                  continue
+              for py_file in sorted(root.rglob("*.py")):
+                  tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+                  for node in ast.walk(tree):
+                      if isinstance(node, ast.Import):
+                          for alias in node.names:
+                              top = alias.name.split(".")[0]
+                              if top not in allowed:
+                                  violations.append(f"{py_file}:{node.lineno}: unapproved import '{top}'")
+                      elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                          top = node.module.split(".")[0]
+                          if top not in allowed:
+                              violations.append(f"{py_file}:{node.lineno}: unapproved import '{top}'")
+
+          if violations:
+              print("\n".join(violations))
+              raise SystemExit(1)
+          print("Dependency import audit passed.")
+          PY
+
+      - name: Run unittest suite
+        run: |
+          python - <<'PY'
+          import pathlib, subprocess, sys
+          tests = sorted(pathlib.Path("tests").glob("test_*.py"))
+          src_modules = [
+              p for p in pathlib.Path("src").rglob("*.py")
+              if p.name not in ("__init__.py", "check_environment.py")
+          ]
+          if not tests:
+              if src_modules:
+                  print("ERROR: src/ contains modules without matching tests/test_*.py:", src_modules)
+                  raise SystemExit(1)
+              print("Governance baseline: no src/ pipeline modules or test_*.py files yet.")
+              raise SystemExit(0)
+          res = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"])
+          raise SystemExit(res.returncode)
+          PY

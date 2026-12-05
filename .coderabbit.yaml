@@ -1,0 +1,46 @@
+language: "en-US"
+
+reviews:
+  profile: "assertive"
+  request_changes_workflow: true
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!data/**"
+    - "!models/**"
+    - "!**/*.csv"
+    - "!**/*.parquet"
+  path_instructions:
+    - path: "src/**"
+      instructions: |
+        Enforce SENTINEL's Ponytail minimalism and data-leakage rules rigorously:
+        1. Flag any premature abstraction: single-implementation ABCs/Protocols, pass-through wrappers, speculative factories, or config frameworks.
+        2. Flag duplicated utility logic across modules or reimplementation of Python stdlib / existing src/ helpers.
+        3. Require concise docstrings on all public modules, classes, and functions, plus why-focused inline comments.
+        4. Flag unapproved third-party imports not listed in requirements.txt.
+        5. CRITICAL — Flag data leakage anti-patterns:
+           - Fitting scalers, imputers, encoders, selectors, or resamplers (e.g., SMOTE) before temporal splitting or across validation/test splits.
+           - Random train/test shuffling instead of strict causal temporal splits (`max(train_time) < min(val_time) <= max(val_time) < min(test_time)`).
+           - Threshold tuning on test splits instead of validation splits.
+           - Graph aggregations, centrality, or message passing accessing future edges (`> t`) or validation/test labels.
+           - Any write/edit/mutation targeting `data/Transactions Dataset/`.
+    - path: "tests/**"
+      instructions: |
+        Verify strict test discipline:
+        1. Require stdlib `unittest` compatibility and fast deterministic synthetic fixtures (no raw 662 MB CSV scans in unit tests).
+        2. Verify tests assert temporal split boundaries, zero `txId` overlap, determinism under fixed seeds, and schema error handling.
+        3. Flag any test that mutates files under `data/`.
+    - path: "notebooks/**"
+      instructions: |
+        Enforce modular separation:
+        1. Flag reusable data loaders, preprocessing pipelines, splitters, graph builders, or model-training code trapped inside notebooks instead of `src/`.
+        2. Verify notebooks do not replicate the Elliptic++ authors' prebuilt classification notebooks.
+    - path: "reports/**"
+      instructions: |
+        Enforce zero-fabrication policy:
+        1. Flag any metric, dataset count, or explanation lacking reproducible CLI commands, random seeds, or artifact references.

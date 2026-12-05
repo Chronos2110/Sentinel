@@ -1,0 +1,17 @@
+{
+  "protect-raw-data": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "..\\.venv\\Scripts\\python.exe .\\hooks\\protect_raw_data.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

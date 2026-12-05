@@ -1,0 +1,42 @@
+# Datasets (raw and processed — never commit large datasets)
+data/
+*.csv
+*.parquet
+*.h5
+*.hdf5
+*.tsv
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python bytecode, caches, and coverage
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Model weights, binaries, and checkpoints (keep directory placeholder)
+*.pt
+*.pth
+*.onnx
+*.joblib
+*.pkl
+models/*
+!models/.gitkeep
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Local IDE state, OS metadata, and secrets
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
